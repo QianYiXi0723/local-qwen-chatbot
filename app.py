@@ -47,6 +47,8 @@ def call_api(cfg, messages):
     """调用 OpenAI 兼容 chat/completions，返回助手回复文本。"""
     url = cfg["base_url"].rstrip("/") + "/chat/completions"
     headers = {"Content-Type": "application/json"}
+    if cfg.get("api_key"):
+        headers["Authorization"] = "Bearer " + cfg["api_key"]
     body = {"model": cfg["model"], "messages": [dict(m) for m in messages]}
     if cfg.get("disable_thinking"):
         for msg in body["messages"]:
@@ -63,6 +65,16 @@ def call_api(cfg, messages):
     return data["choices"][0]["message"]["content"]
 
 
+def merge_config(overrides):
+    """用请求里的配置覆盖启动默认；只接受白名单键，忽略其它字段。"""
+    cfg = dict(CFG)
+    if isinstance(overrides, dict):
+        for key in ("base_url", "model", "api_key"):
+            if isinstance(overrides.get(key), str) and overrides[key].strip():
+                cfg[key] = overrides[key].strip()
+    return cfg
+
+
 @app.route("/api/chat", methods=["POST"])
 def chat():
     data = request.get_json(silent=True) or {}
@@ -71,12 +83,13 @@ def chat():
         return jsonify({"error": "messages 不能为空"}), 400
     persona = data.get("persona", "default")
     messages = build_messages(persona, history)
+    cfg = merge_config(data.get("config"))
     try:
         if data.get("agent"):
             # 智能体模式：工具调用循环。build_messages 已注入人设 system。
-            reply = agent_chat(CFG, messages)
+            reply = agent_chat(cfg, messages)
         else:
-            reply = call_api(CFG, messages)
+            reply = call_api(cfg, messages)
     except (APIError, RuntimeError) as exc:
         return jsonify({"error": str(exc)}), 502
     return jsonify({"reply": reply})

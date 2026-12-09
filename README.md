@@ -61,6 +61,15 @@ Qwen3-8B-Q4_K_M.gguf
 
 浏览器打开 **http://127.0.0.1:5000** 即可聊天。
 
+### 切换模型 API（本地 / 云端）
+
+点标题栏的 **⚙ 模型 API** 展开配置面板：
+- 三个预设按钮一键切换：**本地 llama.cpp** / **硅基流动** / **DeepSeek**
+- 也可手动填写「接口地址 / 模型名 / API Key」
+- 配置保存在本机浏览器 localStorage；**API Key 只随本次请求发给后端，不写进代码、不上传**
+
+架构说明：本地 llama.cpp 和云端 API 都遵循 OpenAI 兼容 `/v1/chat/completions` 协议，同一套代码只需改 `base_url` + `model`（云端再多填个 `api_key`），无需重启服务。**本地 API 无需 Key**；云端 Key 自己申请。注意云端模型未必支持本项目的 `/no_think` 与工具调用，遇到不兼容以纯聊天模式使用。
+
 ### 4. 运行测试
 
 ```bash

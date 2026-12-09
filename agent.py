@@ -260,6 +260,8 @@ def run_tool(name, arguments):
 def _post(cfg, messages):
     url = cfg["base_url"].rstrip("/") + "/chat/completions"
     headers = {"Content-Type": "application/json"}
+    if cfg.get("api_key"):
+        headers["Authorization"] = "Bearer " + cfg["api_key"]
     body = {
         "model": cfg["model"],
         "messages": messages,

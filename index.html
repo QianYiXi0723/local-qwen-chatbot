@@ -80,6 +80,19 @@
   .rename-cancel { background: #e0e0e0 !important; color: #333 !important; }
   body.dark .rename-card { background: #2b2b2b; color: #e8e8e8; }
   body.dark .rename-card input { background: #1e1e1e; color: #e8e8e8; border-color: #555; }
+  /* 模型 API 配置面板 */
+  .cfg-toggle { font-size: 12px; padding: 4px 10px; margin-left: 8px; vertical-align: middle; }
+  #cfgPanel { display: none; padding: 10px 20px; background: #f7f9fc; border-bottom: 1px solid #e3e8ef; }
+  #cfgPanel.show { display: block; }
+  .cfg-presets { margin-bottom: 8px; }
+  .cfg-presets button { font-size: 12px; padding: 4px 10px; margin-right: 6px; background: #eef3fa; color: #1453a8; border: 1px solid #d6e2f0; }
+  .cfg-row { display: flex; align-items: center; gap: 8px; margin: 5px 0; }
+  .cfg-row label { width: 72px; font-size: 12px; color: #666; text-align: right; flex-shrink: 0; }
+  .cfg-row input { flex: 1; padding: 6px 8px; font-size: 13px; border: 1px solid #ccc; border-radius: 4px; min-width: 0; }
+  .cfg-hint { font-size: 11px; color: #999; margin: 6px 0 0 80px; }
+  body.dark #cfgPanel { background: #242424; border-color: #444; }
+  body.dark .cfg-row input { background: #1e1e1e; color: #e8e8e8; border-color: #555; }
+  body.dark .cfg-presets button { background: #333; color: #8ab4f8; border-color: #444; }
 </style>
 </head>
 <body>
@@ -89,7 +102,18 @@
   <div id="sessionList"></div>
 </div>
 <div class="main">
-<h1>智能聊天助手 <button id="themeBtn" style="font-size:12px;padding:4px 10px;vertical-align:middle;">🌙 夜间</button></h1>
+<h1>智能聊天助手 <button id="themeBtn" style="font-size:12px;padding:4px 10px;vertical-align:middle;">🌙 夜间</button><button id="cfgToggle" class="cfg-toggle">⚙ 模型 API</button></h1>
+<div id="cfgPanel">
+  <div class="cfg-presets">
+    <button data-preset="local">本地 llama.cpp</button>
+    <button data-preset="siliconflow">硅基流动（云端）</button>
+    <button data-preset="deepseek">DeepSeek（云端）</button>
+  </div>
+  <div class="cfg-row"><label>接口地址</label><input id="cfgBase" placeholder="http://127.0.0.1:8080/v1"></div>
+  <div class="cfg-row"><label>模型名</label><input id="cfgModel" placeholder="qwen3-8b"></div>
+  <div class="cfg-row"><label>API Key</label><input id="cfgKey" type="password" placeholder="本地留空；云端必填"></div>
+  <div class="cfg-hint">本地 API 无需 Key；云端填 Key 后仅本次会话使用，不写入代码、不上传。配置保存在本机浏览器。</div>
+</div>
 <div class="bar">
   <label>选择人设：</label>
   <select id="persona">
@@ -313,7 +337,7 @@ async function send() {
     const resp = await fetch('/api/chat', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({persona: personaSel.value, agent: true, messages: history})
+      body: JSON.stringify({persona: personaSel.value, agent: true, config: readApiConfig(), messages: history})
     });
     const data = await resp.json();
     thinking.remove();
@@ -338,6 +362,47 @@ async function send() {
     text.focus();
   }
 }
+
+// ===== 模型 API 配置（本地 / 云端预设）=====
+const API_PRESETS = {
+  local:       {base_url: 'http://127.0.0.1:8080/v1', model: 'qwen3-8b', api_key: ''},
+  siliconflow: {base_url: 'https://api.siliconflow.cn/v1', model: 'Qwen/Qwen2.5-7B-Instruct', api_key: ''},
+  deepseek:    {base_url: 'https://api.deepseek.com/v1', model: 'deepseek-chat', api_key: ''}
+};
+const CFG_STORE = 'chatApiConfig';
+function loadApiConfig() {
+  try { return JSON.parse(localStorage.getItem(CFG_STORE) || 'null') || {...API_PRESETS.local}; }
+  catch (e) { return {...API_PRESETS.local}; }
+}
+function readApiConfig() {
+  return {
+    base_url: document.getElementById('cfgBase').value.trim(),
+    model: document.getElementById('cfgModel').value.trim(),
+    api_key: document.getElementById('cfgKey').value.trim()
+  };
+}
+function saveApiConfig() {
+  localStorage.setItem(CFG_STORE, JSON.stringify(readApiConfig()));
+}
+(function initCfgPanel() {
+  const cfg = loadApiConfig();
+  document.getElementById('cfgBase').value = cfg.base_url || '';
+  document.getElementById('cfgModel').value = cfg.model || '';
+  document.getElementById('cfgKey').value = cfg.api_key || '';
+  document.getElementById('cfgToggle').onclick = () => document.getElementById('cfgPanel').classList.toggle('show');
+  document.querySelectorAll('.cfg-presets button').forEach(b => {
+    b.onclick = () => {
+      const p = API_PRESETS[b.dataset.preset];
+      document.getElementById('cfgBase').value = p.base_url;
+      document.getElementById('cfgModel').value = p.model;
+      document.getElementById('cfgKey').value = p.api_key;
+      saveApiConfig();
+    };
+  });
+  ['cfgBase', 'cfgModel', 'cfgKey'].forEach(id => {
+    document.getElementById(id).onchange = saveApiConfig;
+  });
+})();
 
 sendBtn.onclick = send;
 text.onkeydown = e => { if (e.key === 'Enter') send(); };
