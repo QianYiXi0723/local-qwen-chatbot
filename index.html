@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>聊天机器人 · 多角色人设</title>
+<style>
+  /* 整体布局（参考 ChatGPT 桌面版：侧栏固定贴左，主区占满并内容居中） */
+  html, body { height: 100%; }
+  body { font-family: "Microsoft YaHei", sans-serif; margin: 0; color: #222; background: #fff; }
+  h1 { font-size: 20px; }
+  .bar { margin-bottom: 12px; }
+  select, button { padding: 8px 14px; font-size: 14px; }
+  #chat { flex: 1; min-height: 0; width: calc(100% - 40px); max-width: 760px; margin: 12px auto; border: 1px solid #ddd; border-radius: 8px; overflow-y: auto; padding: 12px 16px; background: #fafafa; display: flex; flex-direction: column; box-sizing: border-box; }
+  .msg { margin: 8px 0; line-height: 1.6; display: flex; flex-direction: column; }
+  .msg.user { align-items: flex-end; }
+  .msg.bot { align-items: flex-start; }
+  .msg.sys { align-items: center; color: #999; font-size: 12px; }
+  /* 对话气泡 */
+  .bubble { display: inline-block; max-width: 82%; padding: 8px 12px; border-radius: 12px; word-break: break-word; }
+  .msg.user .bubble { background: #d7e8ff; color: #1453a8; border-bottom-right-radius: 3px; }
+  .msg.bot .bubble { background: #eef3f0; color: #1a7a37; border-bottom-left-radius: 3px; }
+  .input-row { display: flex; gap: 8px; padding: 0 20px 16px; }
+  #text { flex: 1; padding: 10px; font-size: 14px; }
+  button { cursor: pointer; background: #1453a8; color: #fff; border: none; border-radius: 6px; }
+  button:disabled { background: #aaa; }
+  /* Markdown 渲染样式（借鉴 ChatGPT-Web 的排版，本地实现不依赖 CDN） */
+  .msg.bot p { margin: 4px 0; }
+  .msg.bot pre { background: #1e1e1e; color: #d4d4d4; padding: 10px 12px; border-radius: 6px; overflow-x: auto; }
+  .msg.bot code { background: #f0f0f0; padding: 1px 4px; border-radius: 3px; font-family: Consolas, monospace; }
+  .msg.bot pre code { background: transparent; padding: 0; }
+  .msg.bot ul, .msg.bot ol { margin: 4px 0; padding-left: 22px; }
+  .msg.bot a { color: #1453a8; }
+  /* 一键改写按钮 */
+  .rewrite-bar { margin-top: 6px; }
+  .rewrite-btn { font-size: 12px; padding: 3px 10px; margin-right: 6px; background: #e8eef7; color: #1453a8; }
+  .rewrite-btn:disabled { background: #eee; color: #aaa; }
+  .rewrite-tag { color: #999; font-size: 12px; }
+  /* 时间戳 / 复制按钮 / 暗黑模式 */
+  .msg-time { color: #bbb; font-size: 11px; margin-right: 8px; }
+  .copy-btn { font-size: 11px; padding: 2px 8px; margin-left: 8px; background: transparent; color: #999; border: 1px solid #ddd; border-radius: 4px; }
+  .copy-btn:hover { background: #eee; }
+  body.dark { background: #1e1e1e; color: #e8e8e8; }
+  body.dark h1 { color: #e8e8e8; }
+  body.dark #chat { background: #262626; border-color: #444; color: #e8e8e8; }
+  body.dark .msg.bot { color: #7fd89a; }
+  body.dark .msg.user .bubble { background: #264d7a; color: #d7e8ff; }
+  body.dark .msg.bot .bubble { background: #2d3a30; color: #9fe0b4; }
+  body.dark .msg.bot code { background: #333; color: #e8e8e8; }
+  body.dark .copy-btn { border-color: #555; color: #aaa; }
+  body.dark .rewrite-btn { background: #333; color: #8ab4f8; }
+  /* 表单控件不继承 body 配色，需单独设暗色 */
+  body.dark #text, body.dark select { background: #2b2b2b; color: #e8e8e8; border: 1px solid #555; }
+  body.dark #text::placeholder { color: #888; }
+  body.dark option { background: #2b2b2b; color: #e8e8e8; }
+  body.dark input[type="checkbox"] { accent-color: #1453a8; }
+  /* 左侧竖排会话栏（固定贴左，撑满视口高度） */
+  .app { display: flex; height: 100vh; overflow: hidden; }
+  .sidebar { width: 150px; flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px 8px; background: #f4f4f4; border-radius: 0; box-sizing: border-box; height: 100%; }
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100%; }
+  /* 主区内容居中（对话内容不贴左） */
+  .main h1, .main .bar, .main #chat, .main .input-row { width: 100%; max-width: 800px; margin-left: auto; margin-right: auto; box-sizing: border-box; }
+  .main h1 { padding: 16px 20px 0; }
+  .main .bar { padding: 10px 20px 0; }
+  #newSession { font-size: 12px; padding: 7px 6px; width: 100%; }
+  #sessionList { display: flex; flex-direction: column; gap: 5px; overflow-y: auto; flex: 1; }
+  .session-item { font-size: 12px; padding: 7px 8px; background: #fff; border: 1px solid #ddd; border-radius: 6px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; justify-content: space-between; align-items: center; gap: 2px; }
+  .session-item.active { background: #1453a8; color: #fff; border-color: #1453a8; }
+  .session-item .del { margin-left: 6px; color: #c00; font-weight: bold; flex-shrink: 0; }
+  body.dark .sidebar { background: #252525; }
+  body.dark .session-item { background: #333; border-color: #555; }
+  body.dark .session-item.active { background: #1453a8; }
+  /* 自定义重命名弹窗（替代原生 prompt，去掉顶部网址） */
+  #renameModal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.4); align-items: center; justify-content: center; z-index: 99; }
+  #renameModal.show { display: flex; }
+  .rename-card { background: #fff; color: #222; padding: 22px 24px; border-radius: 12px; width: 320px; box-shadow: 0 8px 30px rgba(0,0,0,.25); }
+  .rename-card h3 { margin: 0 0 12px; font-size: 16px; }
+  .rename-card input { width: 100%; box-sizing: border-box; padding: 9px 10px; font-size: 14px; border: 1px solid #ccc; border-radius: 6px; }
+  .rename-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .rename-actions button { padding: 7px 16px; font-size: 14px; }
+  .rename-cancel { background: #e0e0e0 !important; color: #333 !important; }
+  body.dark .rename-card { background: #2b2b2b; color: #e8e8e8; }
+  body.dark .rename-card input { background: #1e1e1e; color: #e8e8e8; border-color: #555; }
+</style>
+</head>
+<body>
+<div class="app">
+<div class="sidebar">
+  <button id="newSession">＋ 新会话</button>
+  <div id="sessionList"></div>
+</div>
+<div class="main">
+<h1>智能聊天助手 <button id="themeBtn" style="font-size:12px;padding:4px 10px;vertical-align:middle;">🌙 夜间</button></h1>
+<div class="bar">
+  <label>选择人设：</label>
+  <select id="persona">
+    <option value="default">默认</option>
+    <option value="teacher">老师</option>
+    <option value="friend">朋友</option>
+  </select>
+  <button id="clear">清空对话</button>
+</div>
+<div id="chat"></div>
+<div class="input-row">
+  <input id="text" placeholder="输入消息，回车发送" autocomplete="off">
+  <button id="send">发送</button>
+</div>
+</div>
+</div>
+
+<div id="renameModal">
+  <div class="rename-card">
+    <h3>重命名会话</h3>
+    <input id="renameInput" type="text" autocomplete="off">
+    <div class="rename-actions">
+      <button class="rename-cancel" id="renameCancel">取消</button>
+      <button id="renameOk">确定</button>
+    </div>
+  </div>
+</div>
+
+<script src="marked.min.js"></script>
+<script>
+const chat = document.getElementById('chat');
+const text = document.getElementById('text');
+const sendBtn = document.getElementById('send');
+const personaSel = document.getElementById('persona');
+let history = [];
+
+// ===== 多会话管理（localStorage 持久化）=====
+const SESS_KEY = 'chatSessions';
+let sessions = JSON.parse(localStorage.getItem(SESS_KEY) || '[]');
+let currentId = null;
+
+function newSession() {
+  saveCurrent();
+  const s = {id: 's' + Date.now(), title: '新会话 ' + (sessions.length + 1), history: []};
+  sessions.push(s);
+  currentId = s.id;
+  persistSessions();
+  renderSessions();
+  loadSession(s.id);
+}
+function saveCurrent() {
+  if (!currentId) return;
+  const s = sessions.find(x => x.id === currentId);
+  if (!s) return;
+  s.history = history;
+  // 标题取第一条用户消息前 12 字；用户手动改过名(renamed)则不再自动覆盖
+  const first = history.find(m => m.role === 'user');
+  if (first && !s.renamed) s.title = first.content.slice(0, 12);
+  persistSessions();
+}
+function persistSessions() { localStorage.setItem(SESS_KEY, JSON.stringify(sessions)); }
+function loadSession(id) {
+  const s = sessions.find(x => x.id === id);
+  if (!s) return;
+  currentId = id;
+  history = s.history || [];
+  chat.innerHTML = '';
+  add('sys', '已切换到：' + s.title);
+  history.forEach(m => add(m.role === 'user' ? 'user' : 'bot',
+    m.content, m.role === 'assistant'));
+  renderSessions();
+}
+function renderSessions() {
+  const box = document.getElementById('sessionList');
+  box.innerHTML = '';
+  sessions.forEach(s => {
+    const item = document.createElement('span');
+    item.className = 'session-item' + (s.id === currentId ? ' active' : '');
+    item.textContent = s.title;
+    item.onclick = () => { if (s.id !== currentId) { saveCurrent(); loadSession(s.id); } };
+    // 右键重命名会话名（自定义弹窗，不用原生 prompt）
+    item.oncontextmenu = (e) => {
+      e.preventDefault();
+      openRename(s);
+    };
+    const del = document.createElement('span');
+    del.className = 'del';
+    del.textContent = '×';
+    del.title = '删除会话';
+    del.onclick = (e) => {
+      e.stopPropagation();
+      if (!confirm('删除会话「' + s.title + '」？')) return;
+      sessions = sessions.filter(x => x.id !== s.id);
+      persistSessions();
+      if (s.id === currentId) {
+        currentId = null;
+        if (sessions.length) loadSession(sessions[0].id);
+        else { history = []; chat.innerHTML = ''; add('sys', '开始对话吧。'); renderSessions(); }
+      } else renderSessions();
+    };
+    item.appendChild(del);
+    box.appendChild(item);
+  });
+}
+// 自定义重命名弹窗
+let renamingSession = null;
+function openRename(s) {
+  renamingSession = s;
+  const modal = document.getElementById('renameModal');
+  const input = document.getElementById('renameInput');
+  input.value = s.title;
+  modal.classList.add('show');
+  input.focus();
+  input.select();
+}
+function closeRename() {
+  document.getElementById('renameModal').classList.remove('show');
+  renamingSession = null;
+}
+function submitRename() {
+  if (!renamingSession) return;
+  const trimmed = document.getElementById('renameInput').value.trim();
+  if (!trimmed) return;                              // 空名直接忽略
+  renamingSession.title = trimmed;
+  renamingSession.renamed = true;                    // 阻止 saveCurrent 自动覆盖
+  const wasCurrent = renamingSession.id === currentId;
+  persistSessions();
+  closeRename();
+  renderSessions();
+  if (wasCurrent) add('sys', '会话已重命名为：' + trimmed);
+}
+document.getElementById('renameOk').onclick = submitRename;
+document.getElementById('renameCancel').onclick = closeRename;
+document.getElementById('renameInput').onkeydown = (e) => {
+  if (e.key === 'Enter') submitRename();
+  if (e.key === 'Escape') closeRename();
+};
+document.getElementById('renameModal').onclick = (e) => {
+  if (e.target.id === 'renameModal') closeRename();   // 点遮罩关闭
+};
+
+document.getElementById('newSession').onclick = newSession;
+// 初始化：有会话就载入第一个，否则新建一个
+if (sessions.length) loadSession(sessions[0].id);
+else newSession();
+
+function add(cls, content, render) {
+  const d = document.createElement('div');
+  d.className = 'msg ' + cls;
+  // 时间戳（系统消息不显示）
+  if (cls !== 'sys') {
+    const ts = document.createElement('span');
+    ts.className = 'msg-time';
+    ts.textContent = new Date().toLocaleTimeString('zh-CN', {hour:'2-digit', minute:'2-digit'});
+    d.appendChild(ts);
+  }
+  const body = document.createElement('span');
+  if (cls !== 'sys') body.className = 'bubble';   // 用户/机器人内容包进气泡
+  if (render) {
+    body.innerHTML = marked.parse(content);   // 机器人回复：渲染 Markdown + 代码块
+  } else {
+    body.textContent = content;               // 用户/系统消息：纯文本，防注入
+  }
+  d.appendChild(body);
+  chat.appendChild(d);
+  chat.scrollTop = chat.scrollHeight;
+  return { el: d, body: body };
+}
+
+// 创新点：回复一键改写（简洁/详细/举例），复用同一个 /api/chat 接口
+async function rewrite(original, style) {
+  const instructions = {
+    brief: '请把下面的回答压缩成一句话，保留核心结论。',
+    detail: '请把下面的回答扩展成更详细的讲解，分点说明。',
+    example: '请用一个贴近生活的例子重新解释下面的回答。'
+  };
+  const prompt = instructions[style] + '\n\n原回答：\n' + original;
+  add('sys', '（改写中…）');
+  const tip = chat.lastChild;
+  try {
+    const resp = await fetch('/api/chat', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      // 改写不进主历史：单独一条 user 消息，让模型只基于原回答改写
+      body: JSON.stringify({persona: 'default', messages: [{role: 'user', content: prompt}]})
+    });
+    const data = await resp.json();
+    tip.remove();
+    if (!resp.ok) throw new Error(data.error || '改写失败');
+    add('sys', '【' + ({brief:'简洁版', detail:'详细版', example:'举例版'}[style]) + '】');
+    add('bot', data.reply, true);
+  } catch (e) {
+    tip.remove();
+    add('sys', '改写失败：' + e.message);
+  }
+}
+
+function addRewriteButtons(msgEl, replyText) {
+  const bar = document.createElement('div');
+  bar.className = 'rewrite-bar';
+  [['brief','更简洁'], ['detail','更详细'], ['example','举例子']].forEach(([style, label]) => {
+    const b = document.createElement('button');
+    b.className = 'rewrite-btn';
+    b.textContent = label;
+    b.onclick = () => rewrite(replyText, style);
+    bar.appendChild(b);
+  });
+  msgEl.appendChild(bar);
+}
+
+async function send() {
+  const value = text.value.trim();
+  if (!value) return;
+  add('user', value);
+  history.push({role: 'user', content: value});
+  text.value = '';
+  sendBtn.disabled = true;
+  add('sys', '（思考中…）');
+  const thinking = chat.lastChild;
+  try {
+    const resp = await fetch('/api/chat', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({persona: personaSel.value, agent: true, messages: history})
+    });
+    const data = await resp.json();
+    thinking.remove();
+    if (!resp.ok) throw new Error(data.error || '请求失败');
+    const botMsg = add('bot', data.reply, true);
+    addRewriteButtons(botMsg.el, data.reply);
+    // 复制按钮（复制纯文本原文，不是渲染后的 HTML）
+    const copy = document.createElement('button');
+    copy.className = 'copy-btn';
+    copy.textContent = '复制';
+    copy.onclick = () => navigator.clipboard.writeText(data.reply)
+      .then(() => { copy.textContent = '已复制'; setTimeout(() => copy.textContent = '复制', 1500); })
+      .catch(() => { copy.textContent = '复制失败'; });
+    botMsg.el.appendChild(copy);
+    history.push({role: 'assistant', content: data.reply});
+    saveCurrent();
+  } catch (e) {
+    thinking.remove();
+    add('sys', '错误：' + e.message);
+  } finally {
+    sendBtn.disabled = false;
+    text.focus();
+  }
+}
+
+sendBtn.onclick = send;
+text.onkeydown = e => { if (e.key === 'Enter') send(); };
+// 夜间模式（记住选择）
+if (localStorage.getItem('chatTheme') === 'dark') {
+  document.body.classList.add('dark');
+  document.getElementById('themeBtn').textContent = '☀️ 日间';
+}
+document.getElementById('themeBtn').onclick = () => {
+  const dark = document.body.classList.toggle('dark');
+  document.getElementById('themeBtn').textContent = dark ? '☀️ 日间' : '🌙 夜间';
+  localStorage.setItem('chatTheme', dark ? 'dark' : 'light');
+};
+document.getElementById('clear').onclick = () => {
+  history = [];
+  saveCurrent();
+  chat.innerHTML = '';
+  add('sys', '对话已清空。当前人设：' + personaSel.options[personaSel.selectedIndex].text);
+};
+personaSel.onchange = () => add('sys', '已切换人设：' + personaSel.options[personaSel.selectedIndex].text);
+</script>
+</body>
+</html>

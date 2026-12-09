@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# 本地大模型与推理程序（体积大，不入库）
+*.gguf
+*.dll
+*.exe
+*.zip
+*.safetensors
+
+# 环境/IDE
+.venv/
+venv/
+.idea/
+.vscode/
+*.log
