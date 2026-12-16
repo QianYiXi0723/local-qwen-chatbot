@@ -7,14 +7,10 @@
 ## 功能与创新点
 
 1. **多角色人设切换**：默认 / 老师 / 朋友，一键改变回复风格。
-2. **智能体工具调用（常驻）**：模型自主判断何时调用工具，拿到真实结果再回答。内置 9 个只读安全工具：
+2. **智能体工具调用（常驻）**：模型自主判断何时调用工具，拿到真实结果再回答。内置 5 个只读安全工具：
    - `get_current_time` 当前时间
    - `calculate` 算术计算（白名单 + 禁 `**` 防注入）
    - `count_chars` 字数统计
-   - `convert_temperature` 温度换算 C/F/K
-   - `convert_length` 长度换算 mm/cm/m/km/inch/ft
-   - `convert_weight` 重量换算 mg/g/kg/t/oz/lb
-   - `convert_duration` 时长换算 s/min/h/day
    - `random_choice` 真随机决策
    - `random_password` 随机密码
 3. **回复一键改写**：每条回答可「更简洁 / 更详细 / 举例子」。

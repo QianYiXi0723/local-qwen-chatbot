@@ -54,38 +54,6 @@ TOOLS = [
     {
         "type": "function",
         "function": {
-            "name": "convert_temperature",
-            "description": "温度单位换算，支持 C(摄氏度)、F(华氏度)、K(开尔文)。",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "value": {"type": "string", "description": "数值，如 100"},
-                    "from_unit": {"type": "string", "description": "原单位 C/F/K"},
-                    "to_unit": {"type": "string", "description": "目标单位 C/F/K"},
-                },
-                "required": ["value", "from_unit", "to_unit"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "convert_length",
-            "description": "长度单位换算，支持 mm/cm/m/km/inch/ft（英寸/英尺）。",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "value": {"type": "string", "description": "数值，如 2"},
-                    "from_unit": {"type": "string", "description": "原单位 mm/cm/m/km/inch/ft"},
-                    "to_unit": {"type": "string", "description": "目标单位 mm/cm/m/km/inch/ft"},
-                },
-                "required": ["value", "from_unit", "to_unit"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
             "name": "random_choice",
             "description": "从多个选项中随机选一个，帮用户做决定（真随机）。",
             "parameters": {
@@ -108,38 +76,6 @@ TOOLS = [
                     "length": {"type": "string", "description": "密码长度，8-64，默认 12"}
                 },
                 "required": [],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "convert_weight",
-            "description": "重量单位换算，支持 mg/g/kg/t/oz/lb（盎司/磅）。",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "value": {"type": "string", "description": "数值"},
-                    "from_unit": {"type": "string", "description": "原单位 mg/g/kg/t/oz/lb"},
-                    "to_unit": {"type": "string", "description": "目标单位 mg/g/kg/t/oz/lb"},
-                },
-                "required": ["value", "from_unit", "to_unit"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "convert_duration",
-            "description": "时长单位换算，支持 s/min/h/day（秒/分/小时/天）。",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "value": {"type": "string", "description": "数值"},
-                    "from_unit": {"type": "string", "description": "原单位 s/min/h/day"},
-                    "to_unit": {"type": "string", "description": "目标单位 s/min/h/day"},
-                },
-                "required": ["value", "from_unit", "to_unit"],
             },
         },
     },
@@ -171,45 +107,6 @@ def run_tool(name, arguments):
         han = sum(1 for c in text if "\u4e00" <= c <= "\u9fff")
         no_space = sum(1 for c in text if not c.isspace())
         return f"共 {total} 个字符（含空格），其中汉字 {han} 个，非空格字符 {no_space} 个。"
-    if name == "convert_temperature":
-        try:
-            v = float(arguments.get("value"))
-        except (TypeError, ValueError):
-            return "数值无效，请提供数字"
-        src, dst = str(arguments.get("from_unit", "")).upper(), str(arguments.get("to_unit", "")).upper()
-        # 先统一转成摄氏度
-        if src == "C":
-            c = v
-        elif src == "F":
-            c = (v - 32) * 5 / 9
-        elif src == "K":
-            c = v - 273.15
-        else:
-            return f"不支持的原单位：{src}（仅支持 C/F/K）"
-        if dst == "C":
-            out = c
-        elif dst == "F":
-            out = c * 9 / 5 + 32
-        elif dst == "K":
-            out = c + 273.15
-        else:
-            return f"不支持的目标单位：{dst}（仅支持 C/F/K）"
-        return f"{v}{src} = {round(out, 2)}{dst}"
-    if name == "convert_length":
-        try:
-            v = float(arguments.get("value"))
-        except (TypeError, ValueError):
-            return "数值无效，请提供数字"
-        to_m = {"mm": 0.001, "cm": 0.01, "m": 1.0, "km": 1000.0,
-                "inch": 0.0254, "ft": 0.3048}
-        src = str(arguments.get("from_unit", "")).lower()
-        dst = str(arguments.get("to_unit", "")).lower()
-        if src not in to_m:
-            return f"不支持的原单位：{src}（支持 mm/cm/m/km/inch/ft）"
-        if dst not in to_m:
-            return f"不支持的目标单位：{dst}（支持 mm/cm/m/km/inch/ft）"
-        meters = v * to_m[src]
-        return f"{v}{src} = {round(meters / to_m[dst], 4)}{dst}"
     if name == "random_choice":
         raw = str(arguments.get("options") or "")
         opts = [o.strip() for o in re.split(r"[,，、]", raw) if o.strip()]
@@ -229,31 +126,6 @@ def run_tool(name, arguments):
         chars += [secrets.choice(alphabet) for _ in range(n - 2)]
         secrets.SystemRandom().shuffle(chars)
         return "".join(chars)
-    if name == "convert_weight":
-        try:
-            v = float(arguments.get("value"))
-        except (TypeError, ValueError):
-            return "数值无效，请提供数字"
-        to_kg = {"mg": 1e-6, "g": 0.001, "kg": 1.0, "t": 1000.0,
-                 "oz": 0.0283495, "lb": 0.453592}
-        src, dst = str(arguments.get("from_unit", "")).lower(), str(arguments.get("to_unit", "")).lower()
-        if src not in to_kg:
-            return f"不支持的原单位：{src}（支持 mg/g/kg/t/oz/lb）"
-        if dst not in to_kg:
-            return f"不支持的目标单位：{dst}（支持 mg/g/kg/t/oz/lb）"
-        return f"{v}{src} = {round(v * to_kg[src] / to_kg[dst], 4)}{dst}"
-    if name == "convert_duration":
-        try:
-            v = float(arguments.get("value"))
-        except (TypeError, ValueError):
-            return "数值无效，请提供数字"
-        to_s = {"s": 1, "min": 60, "h": 3600, "day": 86400}
-        src, dst = str(arguments.get("from_unit", "")).lower(), str(arguments.get("to_unit", "")).lower()
-        if src not in to_s:
-            return f"不支持的原单位：{src}（支持 s/min/h/day）"
-        if dst not in to_s:
-            return f"不支持的目标单位：{dst}（支持 s/min/h/day）"
-        return f"{v}{src} = {round(v * to_s[src] / to_s[dst], 4)}{dst}"
     return f"未知工具：{name}"
 
 
