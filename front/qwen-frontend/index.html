@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>多模型工作台 · 多模型对话</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app" id="app">
+
+  <!-- 左边：新建对话 + 历史对话列表 -->
+  <aside class="sidebar">
+    <div class="brand">
+      <button class="brand-switch" id="featureSwitch" type="button" title="切换功能"
+              aria-controls="featureMenu" aria-haspopup="menu" aria-expanded="false">
+        多模型工作台
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m4 7 6 6 6-6"/>
+        </svg>
+      </button>
+      <!-- 功能切换菜单：后面的列表交给 app.js 按注册表画，这里只留骨架 -->
+      <div class="feature-menu" id="featureMenu" role="menu" aria-label="切换功能" hidden>
+        <div class="feature-menu-head">切换功能</div>
+        <div class="feature-menu-list" id="featureMenuList"></div>
+
+      </div>
+    </div>
+
+    <button class="new-chat" id="newChat" title="新建对话">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      <span>新建对话</span>
+    </button>
+
+    <button class="foot-btn" id="experimentBtn" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 3v18h18M8 16v-4m5 4V5m5 11V9"/></svg>
+      <span>实验数据看板</span>
+    </button>
+    <div class="side-heading">
+      <span id="historyTitle">对话记录</span>
+      <span class="side-count" id="convCount"></span>
+    </div>
+    <div class="session-list" id="sessionList"></div>
+
+    <div class="side-foot">
+      <button class="foot-btn" id="themeBtn" title="切换深浅色">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>
+        <span>深色模式</span>
+      </button>
+      <button class="foot-btn" id="cfgToggle" title="管理模型接口">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+        <span>模型配置</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- 右边：顶部标签栏 + 当前对话 -->
+  <main class="main" id="main">
+
+    <!-- 像浏览器一样的标签栏：每个标签是一个独立对话，后台可以同时跑 -->
+    <div class="tabbar">
+      <button class="icon-btn tab-toggle" id="sideToggle" title="收起 / 展开侧栏">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/></svg>
+      </button>
+      <div class="tabs" id="tabbar"></div>
+      <div class="tabbar-right">
+        <span class="mock-badge" id="mockBadge" hidden>模拟模式</span>
+      </div>
+    </div>
+
+    <div class="conv-head" id="convHead">
+      <div class="conv-title">
+        <h1 id="convTitle">新对话</h1>
+        <p id="convSub"></p>
+      </div>
+      <div class="conv-actions">
+        <button class="ghost-btn" id="renameBtn" title="重命名当前对话">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="M13.5 7.5l3 3"/></svg>
+          <span>重命名</span>
+        </button>
+        <button class="ghost-btn danger" id="clear" title="只清空当前对话的上下文">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V5h6v2M6.5 7l.8 12.1A2 2 0 0 0 9.3 21h5.4a2 2 0 0 0 2-1.9L17.5 7M10 11v6M14 11v6"/></svg>
+          <span>清空上下文</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 每个对话自己的模型切换栏 -->
+    <div class="model-bar" id="modelBar">
+      <span class="model-label">模型</span>
+      <div class="model-tabs" id="modelTabs"></div>
+      <button class="model-manage" id="modelManage" title="新增、删除或修改接口">管理</button>
+    </div>
+
+    <div class="chat" id="chat"></div>
+
+    <!-- 输入区 -->
+    <div class="composer-wrap" id="composerWrap">
+      <div class="composer" id="composer">
+        <textarea id="text" rows="1" placeholder="给助手发消息，Enter 发送，Shift + Enter 换行" autocomplete="off"></textarea>
+        <div class="composer-bar">
+          <label class="persona-pick">
+            <span>人设</span>
+            <select id="persona">
+              <option value="default">默认助手</option>
+              <option value="teacher">老师</option>
+              <option value="friend">朋友</option>
+            </select>
+          </label>
+          <span class="composer-hint" id="composerHint"></span>
+          <button id="send" class="send-btn" title="发送">
+            <svg class="ico-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+            <svg class="ico-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="composer-tip">回复由模型生成，重要内容请自行核对；对话只保存在本机浏览器里。</div>
+    </div>
+
+    <!-- 其它功能的舞台：切到非对话功能时由 features.js 往这里挂内容，切回对话自动隐藏 -->
+    <section class="feature-stage" id="featureStage" hidden></section>
+  </main>
+</div>
+
+<!-- 重命名弹窗 -->
+<div id="renameModal" class="modal">
+  <div class="modal-card rename-card">
+    <div class="modal-head">
+      <h3>重命名对话</h3>
+      <button class="icon-btn" id="renameClose" title="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="rename-body">
+      <input id="renameInput" type="text" autocomplete="off" placeholder="给这个对话起个名字">
+    </div>
+    <div class="rename-actions">
+      <button class="ghost-btn" id="renameCancel">取消</button>
+      <button class="primary-btn" id="renameOk">确定</button>
+    </div>
+  </div>
+</div>
+
+<!-- 模型配置弹窗 -->
+<div id="modelModal" class="modal">
+  <div class="modal-card model-card">
+    <div class="modal-head">
+      <h3>模型与接口</h3>
+      <button class="icon-btn" id="modelClose" title="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="model-body">
+      <div class="model-list-wrap">
+        <div class="model-list" id="modelList"></div>
+        <button class="ghost-btn add-model" id="modelAdd">＋ 新增模型</button>
+      </div>
+      <div class="model-form">
+        <label>显示名称
+          <input id="mfName" type="text" autocomplete="off" placeholder="比如：本地 Qwen">
+        </label>
+        <label>接口地址 Base URL
+          <input id="mfBase" type="text" autocomplete="off" placeholder="http://127.0.0.1:8080/v1">
+        </label>
+        <label>模型名
+          <input id="mfModel" type="text" autocomplete="off" placeholder="qwen3-8b">
+        </label>
+        <label>API Key
+          <input id="mfKey" type="password" autocomplete="off" placeholder="本地模型留空，云端接口一般必填">
+        </label>
+        <p class="form-hint" id="mfHint"></p>
+        <div class="form-actions">
+          <button class="ghost-btn danger" id="modelDelete">删除此模型</button>
+          <button class="ghost-btn" id="modelReset">恢复默认预设</button>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">改动会立刻保存到浏览器本地；演示时别填真实密钥。</div>
+  </div>
+</div>
+
+<div id="toastBox" class="toast-box"></div>
+
+<script src="marked.min.js"></script>
+<script src="api.js"></script>
+<!-- 功能注册与切换的接口层；新功能文件在它后面加载、app.js 前面加载就行 -->
+<script src="features.js"></script>
+<script src="debate.js"></script>
+<script src="app.js"></script>
+<dialog id="experimentPanel" aria-label="实验数据看板">
+  <div class="report-nav">
+    <button id="backToDesk" type="button">← 返回工作台</button>
+    <b>实验数据看板</b>
+    <a id="openReport" target="_blank" rel="noopener">独立打开 ↗</a>
+  </div>
+  <iframe title="30 道开放题对照实验" id="reportFrame"></iframe>
+</dialog>
+</body>
+</html>

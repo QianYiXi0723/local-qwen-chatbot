@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>圆桌辩论</title>
+  <link rel="stylesheet" href="/assets/layout.css">
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <symbol id="panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></symbol>
+  <symbol id="edit" viewBox="0 0 24 24"><path d="M12 4H6a3 3 0 00-3 3v11a3 3 0 003 3h11a3 3 0 003-3v-6M9 15l1-4L19 2l3 3-9 9z"/></symbol>
+  <symbol id="chat" viewBox="0 0 24 24"><path d="M5 17a9 9 0 1116-6 9 9 0 01-12 9l-6 1z"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="settings" viewBox="0 0 24 24"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="M12 20V4M5 11l7-7 7 7"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="round" viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><circle cx="5" cy="17" r="3"/><circle cx="19" cy="17" r="3"/><path d="M2 12a10 10 0 014-7m12 0a10 10 0 014 7M9 21h6"/></symbol>
+</svg>
+{% set embedded = request.args.get('embedded') == '1' %}
+{% if embedded %}
+<script id="workbenchHistory" type="application/json">{{ history|tojson }}</script>
+{% else %}
+<aside id="sidebar">
+  <div class="brand"><svg><use href="#round"/></svg>圆桌辩论<button id="hideBar" aria-label="收起侧栏"><svg><use href="#panel"/></svg></button></div>
+  <a href="/?id=new"><svg><use href="#edit"/></svg>新建辩论</a>
+  <a href="http://127.0.0.1:5000/" target="_blank" rel="noopener"><svg><use href="#chat"/></svg>单独回答 <span class="muted">↗</span></a>
+  <div class="caption">历史记录</div>
+  <nav id="history">
+    {% for id, title in history.items() %}
+    <a href="/?id={{ id }}" title="{{ title }}" class="{{ 'selected' if selected==id }}"><span>{{ title or '未填写问题' }}</span><time>{{ id[14:16] }}:{{ id[16:18] }}</time></a>
+    {% endfor %}
+  </nav>
+  <a href="/?id=demo" class="demo {{ 'selected' if selected=='demo' }}"><svg><use href="#clock"/></svg>第一版 · 预设回答</a>
+</aside>
+<div id="shade"></div>
+{% endif %}
+<main>
+  <header>
+    {% if not embedded %}
+    <button id="showBar" aria-label="展开侧栏"><svg><use href="#panel"/></svg></button>
+    {% endif %}
+    <strong>辩论模式</strong><span id="runLabel"></span>
+    <span id="connection">正在连接</span>
+  </header>
+  <div id="scroll">
+    <div class="column" id="thread">
+      <div id="welcome" hidden>
+        <svg><use href="#round"/></svg><h1>想让大家讨论什么？</h1>
+        <p>先独立作答，再交流和投票。发送后可选择参与模型。</p>
+        <button id="sample" type="button">换一批</button>
+      </div>
+      <div id="discussion" hidden>
+        <div id="question"></div>
+        <details id="survey">
+          <summary><span id="surveyTitle">本轮偏好</span><svg aria-hidden="true"><use href="#arrow"/></svg></summary>
+          <div id="context" hidden></div>
+          <form id="confirm" hidden>
+            <div class="option-heading"><b>这次比较什么？</b><button type="button" id="suggest">帮我拟选项</button></div>
+            <label>投票选项<input id="options" placeholder="可交给本地千问拟定，也可自己输入" maxlength="250"></label>
+            <div id="optionTip" role="status">请确认或修改模型给出的选项。可比较 2 到 4 项，用逗号分开。</div>
+            <label>必须满足<input id="constraints" placeholder="选填，多个条件用分号分隔" maxlength="500"></label>
+            <h3>你更关注哪些方面？<small>可多选</small></h3>
+            <div id="choices"></div>
+            <textarea id="note" aria-label="自由补充" placeholder="其他需求或个人情况（选填）" rows="2" maxlength="500"></textarea>
+            <fieldset id="seats"><legend>本轮参与模型</legend>
+              <div class="seat-tools"><button id="addSeat" type="button">＋ 添加模型</button>
+              <button type="button" id="autoSeats">三家搭配</button><button type="button" id="aiSeats">让千问选</button><button type="button" id="localSeats">仅用本地</button>
+              <small id="seatCount"></small></div>
+              <div id="members"></div>
+              <div id="seatNote" role="status"></div>
+              <label id="cloudNotice" hidden><input type="checkbox" id="allowCloud">同意将本轮问题、偏好及辩论材料发送给所选云端服务（含 CLI），可能扣费或消耗额度。</label>
+            </fieldset>
+            <div id="warning" role="alert"></div>
+            <div class="row"><button type="button" id="cancel">修改问题</button><button id="begin" type="submit">开始辩论</button><button id="skip" type="submit">跳过偏好</button></div>
+          </form>
+        </details>
+        <details id="process" open>
+          <summary><span id="progress" role="status"></span><svg><use href="#arrow"/></svg></summary>
+          <div id="steps"></div>
+        </details>
+        <div id="outcome" hidden></div>
+      </div>
+      <div id="error" role="alert" hidden></div>
+    </div>
+  </div>
+  <footer>
+    <div class="column">
+      <form id="composer">
+        <textarea id="prompt" rows="2" required maxlength="500" placeholder="输入你的辩论问题…" aria-label="辩论问题"></textarea>
+        <div class="toolbar">
+          <small id="hint" role="status">本地生成选项和偏好问卷</small>
+          <button type="submit" id="send" aria-label="生成偏好问卷" title="生成偏好问卷" disabled><svg><use href="#up"/></svg></button>
+        </div>
+      </form>
+      <div class="footnote">默认本地运行 · 记录保存在本机　<span>Enter 发送，Shift + Enter 换行</span></div>
+    </div>
+  </footer>
+</main>
+<script id="saved" type="application/json">{{ report|tojson }}</script>
+<script src="/assets/workbench.js"></script>
+</body>
+</html>

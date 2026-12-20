@@ -1,0 +1,92 @@
+{
+  "initial": {
+    "A": {
+      "vote": "云端版",
+      "factor": "速度",
+      "point": "云端版生成速度更快。"
+    },
+    "B": {
+      "vote": "本地版",
+      "factor": "网络",
+      "point": "本地版可离线运行。"
+    },
+    "C": {
+      "vote": "云端版",
+      "factor": "速度",
+      "point": "云端版生成速度更快。"
+    }
+  },
+  "before": {
+    "scores": {
+      "本地版": 1,
+      "云端版": 2
+    },
+    "valid": 3,
+    "abstain": 0,
+    "missing": 0,
+    "status": "领先：云端版"
+  },
+  "actions": {
+    "A": {
+      "action": "PASS"
+    },
+    "B": {
+      "action": "SPEAK",
+      "factor": "网络",
+      "point": "教室没有外网，云端接口不可达。",
+      "detail": "建议提前下载模型，并在断网状态下试运行。"
+    },
+    "C": {
+      "action": "SKIP"
+    }
+  },
+  "public": [
+    {
+      "person": "A",
+      "factor": "速度",
+      "point": "云端版生成速度更快。"
+    },
+    {
+      "person": "B",
+      "factor": "网络",
+      "point": "本地版可离线运行。"
+    },
+    {
+      "person": "B",
+      "factor": "网络",
+      "point": "教室没有外网，云端接口不可达。",
+      "detail": "建议提前下载模型，并在断网状态下试运行。"
+    }
+  ],
+  "final": {
+    "A": {
+      "vote": "本地版",
+      "reason": "连不上云端，速度再快也没用。"
+    },
+    "B": {
+      "vote": "本地版",
+      "reason": "本地版满足离线条件。"
+    },
+    "C": {
+      "action": "ERROR",
+      "error": "超时"
+    }
+  },
+  "after": {
+    "scores": {
+      "本地版": 2,
+      "云端版": 0
+    },
+    "valid": 2,
+    "abstain": 0,
+    "missing": 1,
+    "status": "结果不完整 · 领先：本地版"
+  },
+  "calls": {
+    "初答": 3,
+    "交流": 2,
+    "复投": 3
+  },
+  "round_id": "demo-001",
+  "mock": true
+}

@@ -17,3 +17,11 @@ venv/
 .idea/
 .vscode/
 *.log
+
+# Local models, secrets and runtime data
+debate/model/
+.env
+.env.*
+*.dpapi
+*.key
+sessions/
