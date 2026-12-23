@@ -58,10 +58,6 @@ function mockReply(payload) {
       '- 切到别的对话继续发消息，两边各跑各的，不用等对方',
       '- 输入 `/error` 可以看看报错长什么样',
       '',
-      '```python',
-      'def hello(name):',
-      '    return f"Hello, {name}!"',
-      '```'
     ].join('\n')
   };
 }
@@ -83,7 +79,7 @@ async function chatApi(payload, signal) {
     });
   } catch (err) {
     if (err && err.name === 'AbortError') throw err;
-    throw new Error('连不上前端服务，确认 python dev.py 还开着');
+    throw new Error(location.port === '5003' ? '工作台连接中断，请重新启动工作台服务，刷新后重试。' : '前端连接中断，请检查本地服务。');
   }
 
   let data;

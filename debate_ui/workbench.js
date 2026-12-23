@@ -518,6 +518,11 @@ function finish(report) {
 }
 
 function showError(text) {
+  if (text === 'Failed to fetch') {
+    byId('connection').textContent = '连接中断';
+    byId('connection').className = '';
+    text = '工作台连接中断，请重新启动工作台服务，刷新后重试。';
+  }
   byId('error').hidden = false;
   byId('error').textContent = text;
 }

@@ -315,7 +315,7 @@ $bytes = [Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllByte
                                               timeout=10, encoding="utf8").strip()
             except (OSError, subprocess.SubprocessError):
                 pass
-        if not key:
+        if not key and "--background" not in sys.argv:
             key = getpass("输入 DeepSeek API Key（不回显，直接回车跳过）：").strip()
         if key:
             os.environ["DEEPSEEK_API_KEY"] = key

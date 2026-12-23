@@ -12,10 +12,24 @@ CODEX = "codex:gpt-6.1-sol"
 DSH = "deepseek-cli"
 
 
+def codex_command():
+    executable = shutil.which("codex")
+    if executable or os.name != "nt":
+        return executable
+    # 从资源管理器启动时，PATH 可能不包含桌面版的版本目录。
+    local = os.environ.get("LOCALAPPDATA")
+    if local:
+        folder = Path(local) / "OpenAI/Codex/bin"
+        candidates = [path for path in folder.glob("*/codex.exe") if path.is_file()]
+        if candidates:
+            return str(max(candidates, key=lambda path: path.stat().st_mtime))
+    return None
+
+
 def codex_options():
     """只从本机账号目录列出版本，不接受网页传入任意命令。"""
     home = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
-    installed = bool(shutil.which("codex"))
+    installed = bool(codex_command())
     options = {}
     try:
         cache = json.loads((home / "models_cache.json").read_text(encoding="utf8"))
@@ -45,7 +59,7 @@ def ask_codex(instruction, question, model=CODEX):
     env = os.environ.copy()
     env.pop("DEEPSEEK_API_KEY", None)
     command = [
-        "codex", "exec", "--model", model.split(":")[1], "--json",
+        codex_command(), "exec", "--model", model.split(":")[1], "--json",
         "--ephemeral", "--ignore-user-config", "--skip-git-repo-check",
         "--sandbox", "read-only", "--disable", "shell_tool", "--disable", "apps",
         "--disable", "multi_agent", "-",
