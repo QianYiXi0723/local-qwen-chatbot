@@ -30,6 +30,9 @@ def prepare(question, model):
         for key in survey:
             survey[key] = clean_list(data.get(key))
         # “甲还是乙”中的两项都是备选，不能把它们同时当成必须满足的条件。
+        survey["options"] = [item for item in survey["options"] if item in question][:4]
+        query = data.get("search_query")
+        survey["search_query"] = query.strip()[:160] if isinstance(query, str) else ""
         options = survey["options"]
         constraints = survey["constraints"]
         if len(options) >= 2 and all(item in constraints for item in options):

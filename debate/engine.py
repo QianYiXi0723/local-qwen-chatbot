@@ -8,7 +8,7 @@ from debate.invitations import select_speakers
 
 def run_debate(topic, people, ask, on_step=None, *, all_speak=False, initial_answers=None):
     """ask 是负责取回答的函数。离线演示时，它直接读取事先写好的答案。"""
-    topic = check_topic(topic)
+    topic = check_topic(topic, workbench=topic.get("workbench") is True)
     options = topic["options"]
 
     # 同一个代号只处理一次。每场都重新准备空记录，避免串场。
@@ -39,7 +39,8 @@ def run_debate(topic, people, ask, on_step=None, *, all_speak=False, initial_ans
         else:
             # 对照实验复用另一组的初答，不重复调用模型。
             initial[person] = deepcopy(initial_answers[person])
-        publish("初答", person, initial[person])
+        if initial_answers is None or not topic.get("proposals"):
+            publish("初答", person, initial[person])
 
     before = tally(options, initial)
     if len(participants) - before["missing"] < 2:
@@ -104,7 +105,7 @@ def run_debate(topic, people, ask, on_step=None, *, all_speak=False, initial_ans
     }
 
 
-def check_topic(topic):
+def check_topic(topic, *, workbench=False):
     """只把题目和用户确认的材料交给参与者。"""
     if not isinstance(topic, dict) or not isinstance(topic.get("options"), list):
         raise ValueError("候选方案必须放在列表里")
@@ -124,7 +125,7 @@ def check_topic(topic):
         if option in options:
             raise ValueError("候选方案不能重复")
         options.append(option)
-    if not 2 <= len(options) <= 4:
+    if not ((0 <= len(options) <= 6) if workbench else (2 <= len(options) <= 4)):
         raise ValueError("请提供 2 到 4 个不同的方案")
     note = topic.get("note", "")
     if not isinstance(note, str) or len(note) > 500:
@@ -135,6 +136,20 @@ def check_topic(topic):
         "focus": topic["focus"],
         "options": options,
     }
+    if workbench:
+        result["workbench"] = True
+        result["new_update"] = topic.get("new_update") is True
+        result["independent"] = not options or topic.get("independent") is True
+        for key, limit in [("search_query", 160), ("updates", 3000), ("previous", 3000)]:
+            value = topic.get(key, "")
+            if not isinstance(value, str) or len(value) > limit:
+                raise ValueError("讨论上下文过长或格式无效")
+            if value:
+                result[key] = value
+        # 外部摘要仅由服务器写入，供后续阶段沿用。
+        for key in ("sources", "search_status", "proposals"):
+            if key in topic:
+                result[key] = topic[key]
     if note.strip():
         result["note"] = note.strip()
     return result

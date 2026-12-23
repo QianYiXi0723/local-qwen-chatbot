@@ -56,9 +56,9 @@
           <summary><span id="surveyTitle">本轮偏好</span><svg aria-hidden="true"><use href="#arrow"/></svg></summary>
           <div id="context" hidden></div>
           <form id="confirm" hidden>
-            <div class="option-heading"><b>这次比较什么？</b><button type="button" id="suggest">帮我拟选项</button></div>
-            <label>投票选项<input id="options" placeholder="可交给本地千问拟定，也可自己输入" maxlength="250"></label>
-            <div id="optionTip" role="status">请确认或修改模型给出的选项。可比较 2 到 4 项，用逗号分开。</div>
+            <label>已有候选（选填）<input id="options" placeholder="留空由各模型独立提案，多个候选用逗号分开" maxlength="250"></label>
+            <div id="optionTip" role="status"></div>
+            <label>联网检索关键词（按需，可修改或清空）<input id="searchQuery" maxlength="160" placeholder="留空不检索"></label>
             <label>必须满足<input id="constraints" placeholder="选填，多个条件用分号分隔" maxlength="500"></label>
             <h3>你更关注哪些方面？<small>可多选</small></h3>
             <div id="choices"></div>
@@ -89,7 +89,7 @@
       <form id="composer">
         <textarea id="prompt" rows="2" required maxlength="500" placeholder="输入你的辩论问题…" aria-label="辩论问题"></textarea>
         <div class="toolbar">
-          <small id="hint" role="status">本地生成选项和偏好问卷</small>
+          <a id="newQuestion" href="?id=new" hidden>新问题</a><small id="hint" role="status">本地生成选项和偏好问卷</small>
           <button type="submit" id="send" aria-label="生成偏好问卷" title="生成偏好问卷" disabled><svg><use href="#up"/></svg></button>
         </div>
       </form>

@@ -1,6 +1,7 @@
 """第二版，用本地 Qwen 的三次独立初答开始一次辩论。"""
 
 import json
+import re
 import time
 from datetime import datetime
 from pathlib import Path
@@ -8,7 +9,8 @@ from pathlib import Path
 import requests
 
 from debate.cloud import DEEPSEEK
-from debate.engine import run_debate
+from debate.engine import run_debate, check_answer, required_text
+from debate.search import lookup, candidate_query, mentions_candidate
 from debate.qwen import INITIAL_FORMAT, MODEL, ask_model
 
 
@@ -19,6 +21,20 @@ TOPIC = {
     "focus": ["网络"],
     "options": ["本地版", "云端版"],
 }
+
+
+def proposal_conflict(topic, answer):
+    """核对明确限定的商品类别，避免将耳塞加入头戴式候选。"""
+    if not isinstance(answer, dict):
+        return "提案格式无效"
+    if answer.get("meets_constraints") is False:
+        return "请换一个满足全部硬条件的具体候选"
+    required = " ".join(topic["constraints"])
+    if "头戴式" in required and "入耳式" not in required:
+        name = str(answer.get("vote", "")) + " " + str(answer.get("lookup_name", ""))
+        if re.search(r"earbuds?|in[- ]ear|入耳式|耳塞式|耳挂式|耳塞|\w+buds\b", name, re.I):
+            return "仅允许头戴式耳机，重新选择一款包耳式头戴耳机的准确型号"
+    return ""
 
 
 def run_live(topic, model=MODEL, on_step=None, *, participants=None, all_speak=False, initial_answers=None):
@@ -37,7 +53,7 @@ def run_live(topic, model=MODEL, on_step=None, *, participants=None, all_speak=F
         records.append(record)
         begin = time.monotonic()
         try:
-            if on_step:
+            if on_step and stage not in ("提案", "检索词"):
                 on_step({"type": "start", "person": person, "stage": stage})
 
                 def preview(point):
@@ -71,6 +87,72 @@ def run_live(topic, model=MODEL, on_step=None, *, participants=None, all_speak=F
     # 升级后可从报告区分初答提示版本。实际输出顺序以原始 reply 为准。
     report["initial_fields"] = list(json.loads(INITIAL_FORMAT))
     try:
+        if topic.get("workbench") and topic.get("new_update"):
+            try:
+                plan = ask_participant(next(iter(participants)), "检索词", {
+                    "question": topic["question"], "updates": topic["updates"],
+                    "options": topic["options"], "previous": topic.get("previous", "")})
+                query = plan.get("query") if isinstance(plan, dict) else None
+                if isinstance(query, str) and query.strip():
+                    topic["search_query"] = query.strip()[:160]
+            except (ValueError, ConnectionError, TimeoutError):
+                pass
+        if topic.get("workbench") and topic.get("search_query"):
+            topic["sources"], topic["search_status"] = lookup(topic["search_query"])
+            if on_step:
+                on_step({"type": "research", "status": topic["search_status"], "sources": topic["sources"]})
+        if topic.get("workbench") and not topic["options"]:
+            initial_answers = {}
+            proposals = []
+            checked_names = {}
+            shared_context = dict(topic, sources=list(topic.get('sources', [])))
+            for person in participants:
+                try:
+                    answer = ask_participant(person, "提案", shared_context)
+                    conflict = proposal_conflict(topic, answer)
+                    if conflict:
+                        retry = dict(shared_context, correction=conflict)
+                        answer = ask_participant(person, "提案", retry)
+                        conflict = proposal_conflict(topic, answer)
+                        if conflict:
+                            raise ValueError(conflict)
+                    name = required_text(answer, "vote")
+                    row = check_answer(answer, "初答", [name])
+                    if name == "弃权":
+                        raise ValueError("未提出具体候选")
+                    lookup_name = answer.get("lookup_name")
+                    if topic.get("search_query"):
+                        key = candidate_query(name, lookup_name)
+                        if key not in checked_names:
+                            hits, _ = lookup(key)
+                            matches = [hit for hit in hits if mentions_candidate(key, hit)]
+                            compact = re.sub(r"\s+", "", key)
+                            if not matches and compact != key and any(c.isdigit() for c in key):
+                                hits, _ = lookup(compact)
+                                matches = [hit for hit in hits if mentions_candidate(key, hit)]
+                            checked_names[key] = bool(matches)
+                            if matches:
+                                topic["search_status"] = "已取得候选名称相关网页摘要"
+                            for hit in matches[:2]:
+                                if hit not in topic["sources"]:
+                                    topic["sources"].append(hit)
+                            if on_step and matches:
+                                on_step({"type": "research", "status": key + " 的检索来源", "sources": matches[:2]})
+                        if not checked_names[key]:
+                            row["point"] = "型号待核实。" + row["point"]
+                    proposals.append({"person": person, **row})
+                    row["point"] = name + "：" + row["point"]
+                except (ValueError, ConnectionError, TimeoutError) as error:
+                    row = {"error": str(error) or "提案失败", "action": "ERROR"}
+                initial_answers[person] = row
+                if on_step:
+                    on_step({"type": "step", "stage": "初答", "person": person,
+                             "factor": row.get("factor"), "action": row.get("action"),
+                             "point": row.get("point", row.get("error"))})
+            topic["options"] = list(dict.fromkeys(row["vote"] for row in proposals))
+            topic["proposals"] = proposals
+            if len(proposals) < 2:
+                raise ValueError("有效提案不足两份，请重试本题")
         report["result"] = run_debate(topic, list(participants), ask_participant, on_step,
                                       all_speak=all_speak, initial_answers=initial_answers)
     except ValueError as error:

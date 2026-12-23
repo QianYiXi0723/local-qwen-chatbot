@@ -230,7 +230,10 @@ def stream():
         return jsonify(error="请从本机辩论页面提交。"), 403
     data = request.get_json(silent=True)
     try:
-        topic = check_topic(data)
+        workbench = isinstance(data, dict) and data.get("workbench") is True
+        if workbench:
+            data = {k: v for k, v in data.items() if k not in ("sources", "search_status", "proposals")}
+        topic = check_topic(data, workbench=workbench)
         model = data.get("model")
         local = available_models()
         if model not in local:

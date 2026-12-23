@@ -263,7 +263,8 @@ function showTopic(topic, modelId, mock = false, seats = null) {
   byId('confirm').hidden = true;
   byId('context').hidden = false;
   byId('process').hidden = false;
-  const context = ['方案：' + topic.options.join(' / ')];
+  const context = [topic.options.length ? '方案：' + topic.options.join(' / ') : '由各模型独立提案'];
+  if (topic.updates) context.push('历轮补充：' + topic.updates);
   if (topic.constraints.length) context.push('硬条件：' + topic.constraints.join('、'));
   if (topic.focus.length) context.push('偏好：' + topic.focus.join('、'));
   if (topic.note) context.push('补充：' + topic.note);
@@ -492,6 +493,8 @@ function showDisagreement(parent, result, options) {
 }
 
 function finish(report) {
+  enableContinuation(report);
+  if (report.topic.proposals?.length) byId('context').textContent += '\n各模型提案：' + report.topic.options.join(' / ');
   if (report.error) {
     byId('progress').textContent = '辩论中止';
     showError(report.error);
@@ -505,6 +508,7 @@ function finish(report) {
   const title = report.mock ? '模拟过程' : '辩论完成 · ' + report.seconds + ' 秒';
   byId('progress').textContent = title + ' · Python ' + invitationSummary;
   add(outcome, 'h2', '', '投票结果');
+  if (report.topic.search_status) add(outcome, 'p', '', '资料查询：' + report.topic.search_status + '。票数仅表示参与模型的选择。');
   showDisagreement(outcome, result, report.topic.options);
   const votes = add(outcome, 'div', 'votes');
   showBallot(votes, '初票', result.before, report.topic.options);
@@ -547,7 +551,8 @@ async function readEvents(response) {
         if (following) byId('outcome').scrollIntoView({block:'start'});
         return;
       }
-      if (event.type === 'invitations') showInvitations(event.decisions);
+      if (event.type === 'research') showResearch(event.status, event.sources);
+      else if (event.type === 'invitations') showInvitations(event.decisions);
       else showStep(event);
       if (following) scrollToEnd();
     }
@@ -592,6 +597,32 @@ function setBusy(value) {
 }
 // 第一次提交只生成问卷。改方案、补充说明、校验失败都不必重新请求模型。
 let draft = null;
+let currentRound = null;
+let approvedCloud = false;
+
+function enableContinuation(report) {
+  if (report.mock || !report.topic.workbench) return;
+  currentRound = report;
+  byId('prompt').required = false;
+  byId('prompt').placeholder = '继续本题，可输入新的要求';
+  byId('hint').textContent = '直接发送可继续讨论';
+  byId('newQuestion').hidden = false;
+  byId('newQuestion').href = workbench ? '/?embedded=1&id=new' : '/?id=new';
+  byId('send').title = '继续讨论';
+  byId('send').setAttribute('aria-label', '继续讨论');
+}
+
+function showResearch(status, sources) {
+  const box = add(byId('steps'), 'div', 'research');
+  add(box, 'strong', '', status);
+  for (const source of sources || []) {
+    if (!/^https?:\/\//i.test(source.url)) continue;
+    const link = add(box, 'a', '', '　' + source.title);
+    link.href = source.url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+  }
+}
 const survey = byId('survey');
 const footer = document.querySelector('footer');
 
@@ -630,6 +661,21 @@ byId('composer').onsubmit = async event => {
   event.preventDefault();
   if (running || !model) return;
   const question = byId('prompt').value.trim();
+  if (currentRound) {
+    const round = currentRound;
+    const {question: original, constraints, focus, note, search_query} = round.topic;
+    const updates = [round.topic.updates, question].filter(Boolean).join('\n');
+    const previous = [...Object.values(round.result?.initial || {}), ...Object.values(round.result?.final || {})]
+      .map(row => [row.vote, row.reason || row.point].filter(Boolean).join('：')).join('\n').slice(0, 3000);
+    const participants = round.participants;
+    const usesCloud = Object.values(participants).some(id => Object.hasOwn(cloud, id) || id.startsWith('codex:') || id.startsWith('deepseek'));
+    if (usesCloud && !approvedCloud && !confirm('继续使用本题所选的云端模型？')) return;
+    approvedCloud = usesCloud;
+    const options = round.topic.independent && question ? [] : round.topic.options;
+    await runRound({question:original, constraints, focus, note, search_query, updates, previous,
+      workbench:true, new_update:Boolean(question), independent:round.topic.independent, options, model:round.model}, participants, approvedCloud);
+    return;
+  }
   if (!question) return showError('请先输入问题。');
   byId('error').hidden = true;
 
@@ -644,7 +690,8 @@ byId('composer').onsubmit = async event => {
     if (!response.ok) throw new Error(data.error);
     draft = {question, model, survey_id:data.survey_id};
     byId('options').value = data.options.slice(0, 4).join('，');
-    byId('optionTip').textContent = '模型拟定，可修改。比较 2 到 4 项，用逗号分开。';
+    byId('optionTip').textContent = '没有已有候选时，直接开始即可。';
+    byId('searchQuery').value = data.search_query || '';
     byId('constraints').value = data.constraints.join('；');
     byId('note').value = '';
     byId('warning').textContent = data.warning || '';
@@ -657,53 +704,21 @@ byId('composer').onsubmit = async event => {
       label.append(document.createTextNode(factor));
     }
     showSurvey();
-    if (data.options.length < 2) { setBusy(false); await suggestOptions(); }
   } catch (error) {
     showError(error.message);
   } finally {
     setBusy(false);
-    byId('hint').textContent = '发送后确认偏好';
+    byId('hint').textContent = currentRound ? '直接发送可继续讨论' : '发送后确认偏好';
   }
 };
 
 // 第二次提交固定本场材料。跳过只清空勾选项，保留硬条件和手写补充。
-async function suggestOptions() {
-  if (!draft || running) return;
-  setBusy(true);
-  const tip = byId('optionTip');
-  tip.textContent = '本地千问正在拟定可比较的选项…';
-  byId('warning').textContent = '';
-  for (const field of byId('confirm').elements) field.disabled = true;
-  try {
-    const response = await fetch('/suggest', {
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({survey_id:draft.survey_id, note:byId('note').value.trim(),
-        constraints:byId('constraints').value.trim(), existing:byId('options').value.trim()})
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error);
-    byId('warning').textContent = '';
-    byId('options').value = data.options.join('，');
-    tip.textContent = '已重新拟定，请确认后再开始。可修改，用逗号分开。';
-  } catch (error) {
-    tip.textContent = error.message;
-  } finally {
-    for (const field of byId('confirm').elements) field.disabled = false;
-    byId('addSeat').disabled = seats.length >= letters.length;
-    document.querySelectorAll('#members .remove').forEach(b => b.disabled = seats.length <= 2);
-    setBusy(false);
-    byId('options').focus();
-  }
-}
-byId('suggest').onclick = suggestOptions;
-
 byId('confirm').onsubmit = async event => {
   event.preventDefault();
   if (running || !draft) return;
   const options = items('options', /[,，]/);
-  if (options.length < 2 || options.length > 4 || new Set(options).size !== options.length || options.includes('弃权')) {
-    if (options.length < 2) await suggestOptions();
-    else byId('warning').textContent = '请保留 2 到 4 个不同的选项，弃权由系统单独提供。';
+  if (options.length > 6 || new Set(options).size !== options.length || options.includes('弃权')) {
+    byId('warning').textContent = '请填写最多六个不同候选，弃权由系统提供。';
     return;
   }
   const focus = [];
@@ -717,27 +732,33 @@ byId('confirm').onsubmit = async event => {
     byId('warning').textContent = '请确认允许本轮使用云端模型，或切回本地模型。';
     return;
   }
-  const topic = {...draft, options, focus, constraints:items('constraints', /[;；]/), note:byId('note').value.trim()};
+  const topic = {...draft, workbench:true, search_query:byId('searchQuery').value.trim(), options, focus, constraints:items('constraints', /[;；]/), note:byId('note').value.trim()};
   dockSurvey(false);
-  draft = null;
+  approvedCloud = allow_cloud;
+  await runRound(topic, participants, allow_cloud);
+};
+
+async function runRound(topic, participants, allow_cloud) {
+  const input = byId('prompt').value;
   setBusy(true);
   byId('prompt').value = '';
   byId('hint').textContent = '辩论进行中…';
   following = true;
-  showTopic(topic, model, false, participants);
+  showTopic(topic, topic.model, false, participants);
   byId('progress').textContent = '正在连接模型';
   try {
     const response = await fetch('/stream', {method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({...topic, model, participants, allow_cloud})});
+      body:JSON.stringify({...topic, participants, allow_cloud})});
     if (!response.ok) throw new Error((await response.json()).error);
     await readEvents(response);
   } catch (error) {
-    byId('prompt').value = topic.question;
+    byId('prompt').value = input;
+    if (!currentRound && draft) showSurvey();
     byId('progress').textContent = '辩论未完成';
     showError(error.message);
   } finally {
     setBusy(false);
-    byId('hint').textContent = '发送后确认偏好';
+    byId('hint').textContent = currentRound ? '直接发送可继续讨论' : '发送后确认偏好';
   }
 };
 byId('prompt').onkeydown = event => {
@@ -758,6 +779,7 @@ if (saved) {
       if (stage === '初答') showInvitations(saved.result.invitations, saved.result.reconstructed);
     });
   }
+  if (saved.topic.search_status) showResearch(saved.topic.search_status, saved.topic.sources);
   finish(saved);
   if (saved.result) byId('process').open = false;
 } else {
