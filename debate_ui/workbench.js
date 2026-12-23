@@ -617,7 +617,10 @@ function showResearch(status, sources) {
   add(box, 'strong', '', status);
   for (const source of sources || []) {
     if (!/^https?:\/\//i.test(source.url)) continue;
-    const link = add(box, 'a', '', '　' + source.title);
+    const line = add(box, 'p');
+    if (source.candidate) add(line, 'b', '', source.candidate + ' · ');
+    const link = add(line, 'a', '', source.title);
+    if (source.snippet) add(line, 'span', '', '　' + source.snippet);
     link.href = source.url;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';

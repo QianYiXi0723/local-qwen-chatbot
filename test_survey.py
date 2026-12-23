@@ -129,5 +129,5 @@ class SurveyTests(unittest.TestCase):
         self.assertIsNone(result["error"])
         self.assertTrue(result["topic"]["independent"])
         survey.assert_called_once()
-        self.assertEqual(lookup.call_count, 3)
-        self.assertEqual(lookup.call_args_list[1].args, ("测试型号",))
+        self.assertEqual(lookup.call_count, 6)
+        self.assertEqual(lookup.call_args_list[0].args, ("测试型号",))

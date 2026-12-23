@@ -10,7 +10,7 @@ import requests
 
 from debate.cloud import DEEPSEEK
 from debate.engine import run_debate, check_answer, required_text
-from debate.search import lookup, candidate_query, mentions_candidate
+from debate.search import lookup, candidate_query, research
 from debate.qwen import INITIAL_FORMAT, MODEL, ask_model
 
 
@@ -47,13 +47,13 @@ def run_live(topic, model=MODEL, on_step=None, *, participants=None, all_speak=F
 
     def ask_participant(person, stage, data):
         print(f"{stage} · {person} 正在回答……", flush=True)
-        selected = participants[person]
+        selected = model if stage == "资料审核" else participants[person]
         record = {"person": person, "model": selected, "stage": stage, "input": data}
         task = "全员交流" if all_speak and stage == "交流" else stage
         records.append(record)
         begin = time.monotonic()
         try:
-            if on_step and stage not in ("提案", "检索词"):
+            if on_step and stage not in ("提案", "检索词", "资料审核"):
                 on_step({"type": "start", "person": person, "stage": stage})
 
                 def preview(point):
@@ -97,15 +97,12 @@ def run_live(topic, model=MODEL, on_step=None, *, participants=None, all_speak=F
                     topic["search_query"] = query.strip()[:160]
             except (ValueError, ConnectionError, TimeoutError):
                 pass
-        if topic.get("workbench") and topic.get("search_query"):
-            topic["sources"], topic["search_status"] = lookup(topic["search_query"])
-            if on_step:
-                on_step({"type": "research", "status": topic["search_status"], "sources": topic["sources"]})
+        candidates = {name: name for name in topic["options"]}
         if topic.get("workbench") and not topic["options"]:
             initial_answers = {}
             proposals = []
-            checked_names = {}
-            shared_context = dict(topic, sources=list(topic.get('sources', [])))
+            names = {}
+            shared_context = dict(topic)
             for person in participants:
                 try:
                     answer = ask_participant(person, "提案", shared_context)
@@ -120,26 +117,12 @@ def run_live(topic, model=MODEL, on_step=None, *, participants=None, all_speak=F
                     row = check_answer(answer, "初答", [name])
                     if name == "弃权":
                         raise ValueError("未提出具体候选")
-                    lookup_name = answer.get("lookup_name")
-                    if topic.get("search_query"):
-                        key = candidate_query(name, lookup_name)
-                        if key not in checked_names:
-                            hits, _ = lookup(key)
-                            matches = [hit for hit in hits if mentions_candidate(key, hit)]
-                            compact = re.sub(r"\s+", "", key)
-                            if not matches and compact != key and any(c.isdigit() for c in key):
-                                hits, _ = lookup(compact)
-                                matches = [hit for hit in hits if mentions_candidate(key, hit)]
-                            checked_names[key] = bool(matches)
-                            if matches:
-                                topic["search_status"] = "已取得候选名称相关网页摘要"
-                            for hit in matches[:2]:
-                                if hit not in topic["sources"]:
-                                    topic["sources"].append(hit)
-                            if on_step and matches:
-                                on_step({"type": "research", "status": key + " 的检索来源", "sources": matches[:2]})
-                        if not checked_names[key]:
-                            row["point"] = "型号待核实。" + row["point"]
+                    label = answer.get("lookup_name")
+                    key = candidate_query(name, label)
+                    identity = " ".join(name.casefold().split())
+                    name = names.setdefault(identity, name)
+                    row["vote"] = name
+                    candidates.setdefault(name, key)
                     proposals.append({"person": person, **row})
                     row["point"] = name + "：" + row["point"]
                 except (ValueError, ConnectionError, TimeoutError) as error:
@@ -153,6 +136,19 @@ def run_live(topic, model=MODEL, on_step=None, *, participants=None, all_speak=F
             topic["proposals"] = proposals
             if len(proposals) < 2:
                 raise ValueError("有效提案不足两份，请重试本题")
+        if topic.get("workbench") and topic.get("search_query"):
+            def review(data):
+                return ask_participant("本地审核", "资料审核", data)
+
+            needs = {key: topic.get(key) for key in ("question", "constraints", "focus", "note", "updates", "search_query")}
+            if on_step:
+                on_step({"type": "research", "status": "正在检索并审核候选资料", "sources": []})
+            sources, checks = research(candidates, needs, review, lookup)
+            topic["sources"] = sources
+            topic["search_checks"] = checks
+            topic["search_status"] = "；".join(item["candidate"] + "：" + item["state"] for item in checks)
+            if on_step:
+                on_step({"type": "research", "status": topic["search_status"], "sources": sources})
         report["result"] = run_debate(topic, list(participants), ask_participant, on_step,
                                       all_speak=all_speak, initial_answers=initial_answers)
     except ValueError as error:
